@@ -67,9 +67,9 @@ export default function MarketCompassPage() {
             <StockSearch onSearch={handleSearch} isLoading={isLoading} />
              <Alert className="mt-4 bg-secondary/50">
               <Lightbulb className="h-4 w-4 text-accent-foreground" />
-              <AlertTitle className="font-semibold">Demo Tickers</AlertTitle>
+              <AlertTitle className="font-semibold">Live Data Notice</AlertTitle>
               <AlertDescription>
-                Try these tickers for different trend analyses: <span className="font-mono text-primary">AAPL</span> (upward), <span className="font-mono text-primary">INTC</span> (consolidating), or <span className="font-mono text-primary">PTON</span> (bear).
+                This tool uses live financial data from Yahoo Finance. Enter any valid stock ticker (e.g., <span className="font-mono text-primary">AAPL</span>, <span className="font-mono text-primary">GOOGL</span>, <span className="font-mono text-primary">TSLA</span>).
               </AlertDescription>
             </Alert>
           </section>
@@ -135,7 +135,7 @@ export default function MarketCompassPage() {
       <footer className="w-full mt-auto bg-secondary/50">
           <div className="container mx-auto py-4 px-4 sm:px-6 lg:px-8 text-center text-muted-foreground text-sm">
               <p>Market Compass &copy; {new Date().getFullYear()}. All Rights Reserved.</p>
-              <p className="text-xs mt-1">Data is simulated for demonstration purposes.</p>
+              <p className="text-xs mt-1">Stock data provided by Yahoo Finance.</p>
           </div>
       </footer>
     </div>

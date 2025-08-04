@@ -2,6 +2,7 @@
 
 import { summarizeStockAnalysis } from '@/ai/flows/summarize-stock-analysis';
 import { subDays, format } from 'date-fns';
+import yahooFinance from 'yahoo-finance2';
 
 export interface StockDataPoint {
   date: string;
@@ -15,49 +16,6 @@ export interface AnalysisResult {
   thirtyDayAnalysis: string;
   ticker: string;
 }
-
-// A map of tickers to their mock data generation functions
-const mockDataGenerators: Record<string, (days: number) => StockDataPoint[]> = {
-  'AAPL': (days) => generateTrendingData(days, 25, 0.001, 0.02), // Upward trend
-  'GOOGL': (days) => generateTrendingData(days, 50, 0.0008, 0.025), // Upward trend
-  'MSFT': (days) => generateTrendingData(days, 40, 0.0009, 0.018), // Upward trend
-  'INTC': (days) => generateConsolidatingData(days, 45, 10, 0.03), // Consolidating
-  'PTON': (days) => generateTrendingData(days, 150, -0.0015, 0.05), // Bear phase
-};
-
-/**
- * Generates stock data with a general trend (upward or downward).
- */
-function generateTrendingData(days: number, startPrice: number, trendFactor: number, noise: number): StockDataPoint[] {
-  const data: StockDataPoint[] = [];
-  let price = startPrice;
-  const today = new Date();
-
-  for (let i = days - 1; i >= 0; i--) {
-    const date = subDays(today, i);
-    price *= (1 + trendFactor + (Math.random() - 0.5) * noise);
-    price = Math.max(price, 0.01); // Ensure price doesn't go below 0.01
-    data.push({ date: format(date, 'yyyy-MM-dd'), price: parseFloat(price.toFixed(2)) });
-  }
-  return data;
-}
-
-/**
- * Generates stock data that consolidates within a range.
- */
-function generateConsolidatingData(days: number, basePrice: number, range: number, noise: number): StockDataPoint[] {
-  const data: StockDataPoint[] = [];
-  const today = new Date();
-
-  for (let i = days - 1; i >= 0; i--) {
-    const date = subDays(today, i);
-    const movement = (Math.random() - 0.5) * range * noise;
-    const price = basePrice + movement * 10 + Math.sin(i / (252/2)) * range;
-    data.push({ date: format(date, 'yyyy-MM-dd'), price: parseFloat(Math.max(price, 0.01).toFixed(2)) });
-  }
-  return data;
-}
-
 
 function createAnalysisPrompt(data: StockDataPoint[], ticker: string, period: string): string {
   if (data.length < 2) {
@@ -90,22 +48,39 @@ function createAnalysisPrompt(data: StockDataPoint[], ticker: string, period: st
 
 export async function getStockDataAndAnalysis(ticker: string): Promise<AnalysisResult> {
   const upperCaseTicker = ticker.toUpperCase();
-
-  const generateData = mockDataGenerators[upperCaseTicker];
-
-  if (!generateData) {
-    throw new Error(`Ticker "${ticker}" not found. Try AAPL, GOOGL, MSFT, INTC, or PTON.`);
-  }
+  const today = new Date();
+  const tenYearsAgo = subDays(today, 365 * 10);
+  const thirtyDaysAgo = subDays(today, 30);
 
   try {
-    const days = 365 * 10;
-    const allData = generateData(days);
-    
-    // Weekly data for 10-year chart
-    const historicalData = allData.filter((_, i) => i % 7 === 0);
-    const thirtyDayData = allData.slice(-30);
+    const [historicalResult, thirtyDayResult] = await Promise.all([
+       yahooFinance.historical(upperCaseTicker, {
+        period1: format(tenYearsAgo, 'yyyy-MM-dd'),
+        period2: format(today, 'yyyy-MM-dd'),
+        interval: '1wk',
+      }),
+       yahooFinance.historical(upperCaseTicker, {
+        period1: format(thirtyDaysAgo, 'yyyy-MM-dd'),
+        period2: format(today, 'yyyy-MM-dd'),
+        interval: '1d',
+      })
+    ]);
 
-    const analysis10YearPrompt = createAnalysisPrompt(allData, upperCaseTicker, '10 Years');
+    if (!historicalResult.length || !thirtyDayResult.length) {
+      throw new Error(`No data found for ticker "${ticker}". Please check if the ticker is correct and has historical data.`);
+    }
+    
+    const historicalData = historicalResult.map(d => ({
+        date: format(d.date, 'yyyy-MM-dd'),
+        price: parseFloat(d.close.toFixed(2))
+    }));
+
+    const thirtyDayData = thirtyDayResult.map(d => ({
+        date: format(d.date, 'yyyy-MM-dd'),
+        price: parseFloat(d.close.toFixed(2))
+    }));
+
+    const analysis10YearPrompt = createAnalysisPrompt(historicalData, upperCaseTicker, '10 Years');
     const analysis30DayPrompt = createAnalysisPrompt(thirtyDayData, upperCaseTicker, '30 Days');
 
     const [aiResult10Year, aiResult30Day] = await Promise.all([
@@ -120,15 +95,18 @@ export async function getStockDataAndAnalysis(ticker: string): Promise<AnalysisR
     ]);
 
     return {
-      historicalData: historicalData,
+      historicalData,
       analysis: aiResult10Year.summary,
-      thirtyDayData: thirtyDayData,
+      thirtyDayData,
       thirtyDayAnalysis: aiResult30Day.summary,
       ticker: upperCaseTicker,
     };
   } catch (error) {
     console.error("Error in getStockDataAndAnalysis:", error);
     if (error instanceof Error) {
+        if (error.message.includes('404')) {
+             throw new Error(`Ticker "${ticker}" not found. Please try a valid stock ticker.`);
+        }
         throw new Error(`Failed to analyze stock for ${ticker}. ${error.message}`);
     }
     throw new Error(`An unknown error occurred while analyzing ${ticker}.`);
