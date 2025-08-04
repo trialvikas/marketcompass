@@ -1,6 +1,6 @@
 'use client';
 
-import { Line, LineChart, CartesianGrid, XAxis, YAxis, Tooltip } from 'recharts';
+import { Line, LineChart, CartesianGrid, XAxis, YAxis, Tooltip, AreaChart, Area, ReferenceLine } from 'recharts';
 import type { StockDataPoint } from '@/app/actions';
 import {
   Card,
@@ -26,8 +26,12 @@ interface StockChartProps {
 const chartConfig = {
   price: {
     label: 'Price',
-    color: 'hsl(var(--primary))',
+    color: 'hsl(var(--chart-1))',
   },
+  bollinger: {
+    label: 'Bollinger Bands',
+    color: 'hsl(var(--chart-2))',
+  }
 } satisfies ChartConfig;
 
 export function StockChart({ data, ticker, period }: StockChartProps) {
@@ -94,7 +98,7 @@ export function StockChart({ data, ticker, period }: StockChartProps) {
               type="monotone"
               stroke="var(--color-price)"
               strokeWidth={2}
-              dot={period === '30 Day'}
+              dot={false}
             />
           </LineChart>
         </ChartContainer>

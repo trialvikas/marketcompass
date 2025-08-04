@@ -4,6 +4,7 @@
 import { summarizeStockAnalysis } from '@/ai/flows/summarize-stock-analysis';
 import { subDays, format } from 'date-fns';
 import yahooFinance from 'yahoo-finance2';
+import * as ti from 'technicalindicators';
 
 export interface StockDataPoint {
   date: string;
@@ -18,34 +19,33 @@ export interface AnalysisResult {
   ticker: string;
 }
 
-function createAnalysisPrompt(data: StockDataPoint[], ticker: string, period: string): string {
-  if (data.length < 2) {
-    return `Not enough data to analyze ${ticker}.`;
-  }
+// Helper to calculate technical indicators
+function getTechnicalIndicators(data: StockDataPoint[], period: '10-year' | '30-day') {
+    const prices = data.map(d => d.price);
 
-  const startPrice = data[0].price;
-  const endPrice = data[data.length - 1].price;
-  const prices = data.map(d => d.price);
-  const highPrice = Math.max(...prices);
-  const lowPrice = Math.min(...prices);
-  const overallChange = ((endPrice - startPrice) / startPrice) * 100;
+    if (prices.length < 20) { // Not enough data for some indicators
+        return { rsi: undefined, bollingerBands: undefined, movingAverages: {} };
+    }
 
-  return `
-    Stock Ticker: ${ticker}
-    Analysis Period: ${period}
-    Start Price: $${startPrice.toFixed(2)}
-    End Price: $${endPrice.toFixed(2)}
-    Highest Price: $${highPrice.toFixed(2)}
-    Lowest Price: $${lowPrice.toFixed(2)}
-    Overall Change: ${overallChange.toFixed(2)}%
+    const rsi = ti.rsi({ values: prices, period: 14 });
+    const bollingerBands = ti.bollingerbands({ values: prices, period: 20, stdDev: 2 });
+    
+    const movingAverages: Record<string, number | undefined> = {};
+    
+    if (period === '10-year') {
+        if (prices.length >= 50) movingAverages['50-week'] = ti.sma({ values: prices, period: 50 }).slice(-1)[0];
+        if (prices.length >= 200) movingAverages['200-week'] = ti.sma({ values: prices, period: 200 }).slice(-1)[0];
+    } else {
+        if (prices.length >= 20) movingAverages['20-day'] = ti.sma({ values: prices, period: 20 }).slice(-1)[0];
+    }
 
-    Brief description of price movement:
-    Based on the data, the stock started at $${startPrice.toFixed(2)} and ended at $${endPrice.toFixed(2)} over the ${period}.
-    It reached a high of $${highPrice.toFixed(2)} and a low of $${lowPrice.toFixed(2)}.
-    The overall percentage change was ${overallChange.toFixed(2)}%.
-    Please summarize the stock's trend based on this information.
-  `;
+    return {
+        rsi: rsi.slice(-1)[0],
+        bollingerBands: bollingerBands.slice(-1)[0],
+        movingAverages,
+    };
 }
+
 
 export async function getStockDataAndAnalysis(ticker: string): Promise<AnalysisResult> {
   const upperCaseTicker = ticker.toUpperCase();
@@ -81,17 +81,31 @@ export async function getStockDataAndAnalysis(ticker: string): Promise<AnalysisR
         price: parseFloat(d.close.toFixed(2))
     }));
 
-    const analysis10YearPrompt = createAnalysisPrompt(historicalData, upperCaseTicker, '10 Years');
-    const analysis30DayPrompt = createAnalysisPrompt(thirtyDayData, upperCaseTicker, '30 Days');
+    const techIndicators10Year = getTechnicalIndicators(historicalData, '10-year');
+    const techIndicators30Day = getTechnicalIndicators(thirtyDayData, '30-day');
+
+    const overallChange10Year = ((historicalData[historicalData.length - 1].price - historicalData[0].price) / historicalData[0].price) * 100;
+    const overallChange30Day = ((thirtyDayData[thirtyDayData.length - 1].price - thirtyDayData[0].price) / thirtyDayData[0].price) * 100;
+
 
     const [aiResult10Year, aiResult30Day] = await Promise.all([
       summarizeStockAnalysis({
         ticker: upperCaseTicker,
-        analysis: analysis10YearPrompt,
+        period: '10 Years',
+        endPrice: historicalData[historicalData.length-1].price,
+        overallChange: parseFloat(overallChange10Year.toFixed(2)),
+        rsi: techIndicators10Year.rsi,
+        bollingerBands: techIndicators10Year.bollingerBands,
+        movingAverages: techIndicators10Year.movingAverages,
       }),
       summarizeStockAnalysis({
         ticker: upperCaseTicker,
-        analysis: analysis30DayPrompt,
+        period: '30 Days',
+        endPrice: thirtyDayData[thirtyDayData.length-1].price,
+        overallChange: parseFloat(overallChange30Day.toFixed(2)),
+        rsi: techIndicators30Day.rsi,
+        bollingerBands: techIndicators30Day.bollingerBands,
+        movingAverages: techIndicators30Day.movingAverages
       })
     ]);
 
