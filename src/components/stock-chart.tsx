@@ -20,6 +20,7 @@ import { format } from 'date-fns';
 interface StockChartProps {
   data: StockDataPoint[];
   ticker: string;
+  period: '10 Year' | '30 Day';
 }
 
 const chartConfig = {
@@ -29,13 +30,20 @@ const chartConfig = {
   },
 } satisfies ChartConfig;
 
-export function StockChart({ data, ticker }: StockChartProps) {
+export function StockChart({ data, ticker, period }: StockChartProps) {
+  const tickFormatter = (value: string) => {
+    if (period === '10 Year') {
+      return format(new Date(value), 'MMM yyyy');
+    }
+    return format(new Date(value), 'MMM d');
+  }
+
   return (
     <Card>
       <CardHeader>
-        <CardTitle>{ticker} - 10 Year Price History</CardTitle>
+        <CardTitle>{ticker} - {period} Price History</CardTitle>
         <CardDescription>
-          An interactive chart showing the stock price trend over the last decade.
+          An interactive chart showing the stock price trend.
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -56,7 +64,7 @@ export function StockChart({ data, ticker }: StockChartProps) {
               tickLine={false}
               axisLine={false}
               tickMargin={8}
-              tickFormatter={(value) => format(new Date(value), 'MMM yyyy')}
+              tickFormatter={tickFormatter}
             />
             <YAxis
               tickLine={false}
@@ -86,7 +94,7 @@ export function StockChart({ data, ticker }: StockChartProps) {
               type="monotone"
               stroke="var(--color-price)"
               strokeWidth={2}
-              dot={false}
+              dot={period === '30 Day'}
             />
           </LineChart>
         </ChartContainer>

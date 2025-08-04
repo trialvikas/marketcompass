@@ -13,6 +13,7 @@ import { AnalysisDisplay } from '@/components/analysis-display';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Card, CardContent } from '@/components/ui/card';
 import { Alert, AlertDescription, AlertTitle } from './ui/alert';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 export default function MarketCompassPage() {
   const [isLoading, setIsLoading] = useState(false);
@@ -61,7 +62,7 @@ export default function MarketCompassPage() {
               AI-Powered Stock Trend Analysis
             </h2>
             <p className="text-muted-foreground text-center mb-6">
-              Enter a stock ticker to get an AI-powered analysis of its 10-year trend.
+              Enter a stock ticker to get an AI-powered analysis of its 10-year and 30-day trend.
             </p>
             <StockSearch onSearch={handleSearch} isLoading={isLoading} />
              <Alert className="mt-4 bg-secondary/50">
@@ -96,10 +97,24 @@ export default function MarketCompassPage() {
             )}
 
             {!isLoading && !error && result && (
-              <div className="space-y-6 animate-in fade-in-50 duration-500">
-                <StockChart data={result.historicalData} ticker={result.ticker} />
-                <AnalysisDisplay analysis={result.analysis} />
-              </div>
+              <Tabs defaultValue="10-year" className="w-full animate-in fade-in-50 duration-500">
+                <TabsList className="grid w-full grid-cols-2">
+                  <TabsTrigger value="10-year">10 Year Trend</TabsTrigger>
+                  <TabsTrigger value="30-day">30 Day Trend</TabsTrigger>
+                </TabsList>
+                <TabsContent value="10-year" className="mt-4">
+                  <div className="space-y-6">
+                    <StockChart data={result.historicalData} ticker={result.ticker} period="10 Year" />
+                    <AnalysisDisplay analysis={result.analysis} />
+                  </div>
+                </TabsContent>
+                <TabsContent value="30-day" className="mt-4">
+                   <div className="space-y-6">
+                    <StockChart data={result.thirtyDayData} ticker={result.ticker} period="30 Day" />
+                    <AnalysisDisplay analysis={result.thirtyDayAnalysis} />
+                  </div>
+                </TabsContent>
+              </Tabs>
             )}
 
             {!isLoading && !error && !result && (

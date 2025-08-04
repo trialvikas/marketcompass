@@ -11,6 +11,8 @@ export interface StockDataPoint {
 export interface AnalysisResult {
   historicalData: StockDataPoint[];
   analysis: string;
+  thirtyDayData: StockDataPoint[];
+  thirtyDayAnalysis: string;
   ticker: string;
 }
 
@@ -57,7 +59,7 @@ function generateConsolidatingData(days: number, basePrice: number, range: numbe
 }
 
 
-function createAnalysisPrompt(data: StockDataPoint[], ticker: string): string {
+function createAnalysisPrompt(data: StockDataPoint[], ticker: string, period: string): string {
   if (data.length < 2) {
     return `Not enough data to analyze ${ticker}.`;
   }
@@ -71,7 +73,7 @@ function createAnalysisPrompt(data: StockDataPoint[], ticker: string): string {
 
   return `
     Stock Ticker: ${ticker}
-    Analysis Period: 10 Years
+    Analysis Period: ${period}
     Start Price: $${startPrice.toFixed(2)}
     End Price: $${endPrice.toFixed(2)}
     Highest Price: $${highPrice.toFixed(2)}
@@ -79,7 +81,7 @@ function createAnalysisPrompt(data: StockDataPoint[], ticker: string): string {
     Overall Change: ${overallChange.toFixed(2)}%
 
     Brief description of price movement:
-    Based on the data, the stock started at $${startPrice.toFixed(2)} and ended at $${endPrice.toFixed(2)} over 10 years.
+    Based on the data, the stock started at $${startPrice.toFixed(2)} and ended at $${endPrice.toFixed(2)} over the ${period}.
     It reached a high of $${highPrice.toFixed(2)} and a low of $${lowPrice.toFixed(2)}.
     The overall percentage change was ${overallChange.toFixed(2)}%.
     Please summarize the stock's trend based on this information.
@@ -97,21 +99,31 @@ export async function getStockDataAndAnalysis(ticker: string): Promise<AnalysisR
 
   try {
     const days = 365 * 10;
-    const historicalData = generateData(days);
+    const allData = generateData(days);
     
-    // Select weekly data points for charting to avoid overcrowding
-    const weeklyData = historicalData.filter((_, i) => i % 7 === 0);
+    // Weekly data for 10-year chart
+    const historicalData = allData.filter((_, i) => i % 7 === 0);
+    const thirtyDayData = allData.slice(-30);
 
-    const analysisPrompt = createAnalysisPrompt(historicalData, upperCaseTicker);
+    const analysis10YearPrompt = createAnalysisPrompt(allData, upperCaseTicker, '10 Years');
+    const analysis30DayPrompt = createAnalysisPrompt(thirtyDayData, upperCaseTicker, '30 Days');
 
-    const aiResult = await summarizeStockAnalysis({
-      ticker: upperCaseTicker,
-      analysis: analysisPrompt,
-    });
+    const [aiResult10Year, aiResult30Day] = await Promise.all([
+      summarizeStockAnalysis({
+        ticker: upperCaseTicker,
+        analysis: analysis10YearPrompt,
+      }),
+      summarizeStockAnalysis({
+        ticker: upperCaseTicker,
+        analysis: analysis30DayPrompt,
+      })
+    ]);
 
     return {
-      historicalData: weeklyData,
-      analysis: aiResult.summary,
+      historicalData: historicalData,
+      analysis: aiResult10Year.summary,
+      thirtyDayData: thirtyDayData,
+      thirtyDayAnalysis: aiResult30Day.summary,
       ticker: upperCaseTicker,
     };
   } catch (error) {
