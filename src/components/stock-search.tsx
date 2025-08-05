@@ -17,7 +17,7 @@ import { Input } from '@/components/ui/input';
 import { Card, CardContent } from './ui/card';
 
 const formSchema = z.object({
-  ticker: z.string().min(1, 'Ticker is required').max(10, 'Ticker is too long').regex(/^[a-zA-Z0-9.-]+$/, 'Invalid ticker format'),
+  ticker: z.string().min(1, 'Ticker is required').max(20, 'Ticker is too long').regex(/^[a-zA-Z0-9.-]+$/, 'Invalid ticker format'),
 });
 
 type FormSchema = z.infer<typeof formSchema>;
